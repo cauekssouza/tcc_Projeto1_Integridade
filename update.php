@@ -1,74 +1,80 @@
 <?php
 require_once "config.php";
 
-/* -------------------------------------------------------
-   Funções auxiliares de segurança
-------------------------------------------------------- */
+/* -----------------------------
+   Funções de segurança
+------------------------------*/
 
-// Sanitiza texto simples removendo tags e espaços extras
-function sanitize_text($value) {
-    return trim(strip_tags($value));
+// Sanitiza strings removendo tags, espaços extras e caracteres inválidos
+function sanitize_string($value) {
+    $value = trim($value);
+    $value = strip_tags($value);
+    return htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
 }
 
 // Valida ID estritamente como inteiro positivo
 function validate_id($id) {
-    return filter_var($id, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]);
+    if (!isset($id)) return false;
+    if (!ctype_digit($id)) return false;
+    return (int)$id;
 }
 
-// Valida nome (somente letras e espaços)
+// Valida nome apenas com letras e espaços
 function validate_name($name) {
-    return preg_match("/^[a-zA-ZÀ-ÿ\s]+$/u", $name);
+    $name = sanitize_string($name);
+    if (empty($name)) return [false, "Nome não pode estar vazio."];
+    if (!preg_match("/^[a-zA-ZÀ-ÿ\s]+$/u", $name)) {
+        return [false, "Nome contém caracteres inválidos."];
+    }
+    return [true, $name];
+}
+
+// Valida endereço como texto sanitizado
+function validate_address($address) {
+    $address = sanitize_string($address);
+    if (empty($address)) return [false, "Endereço não pode estar vazio."];
+    return [true, $address];
 }
 
 // Valida salário como inteiro positivo
 function validate_salary($salary) {
-    return filter_var($salary, FILTER_VALIDATE_INT, ["options" => ["min_range" => 0]]);
+    $salary = trim($salary);
+    if (!ctype_digit($salary)) {
+        return [false, "Salário deve ser um número inteiro positivo."];
+    }
+    return [true, (int)$salary];
 }
 
-/* -------------------------------------------------------
+/* -----------------------------
    Inicialização
-------------------------------------------------------- */
+------------------------------*/
 
 $name = $address = $salary = "";
 $name_err = $address_err = $salary_err = "";
 
-/* -------------------------------------------------------
-   PROCESSAMENTO DO POST (UPDATE)
-------------------------------------------------------- */
+/* -----------------------------
+   PROCESSAMENTO DO POST
+------------------------------*/
 
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
     // Valida ID vindo do formulário
-    $id = sanitize_text($_POST["id"] ?? "");
-    if (!validate_id($id)) {
+    $id = validate_id($_POST["id"]);
+    if ($id === false) {
         die("ID inválido.");
     }
 
     // Valida nome
-    $input_name = sanitize_text($_POST["name"] ?? "");
-    if (empty($input_name)) {
-        $name_err = "Please enter a name.";
-    } elseif (!validate_name($input_name)) {
-        $name_err = "Please enter a valid name.";
-    } else {
-        $name = $input_name;
-    }
+    list($valid, $result) = validate_name($_POST["name"]);
+    if (!$valid) $name_err = $result; else $name = $result;
 
     // Valida endereço
-    $input_address = sanitize_text($_POST["address"] ?? "");
-    if (empty($input_address)) {
-        $address_err = "Please enter an address.";
-    } else {
-        $address = $input_address;
-    }
+    list($valid, $result) = validate_address($_POST["address"]);
+    if (!$valid) $address_err = $result; else $address = $result;
 
     // Valida salário
-    $input_salary = sanitize_text($_POST["salary"] ?? "");
-    if (!validate_salary($input_salary)) {
-        $salary_err = "Please enter a positive integer value.";
-    } else {
-        $salary = $input_salary;
-    }
+    list($valid, $result) = validate_salary($_POST["salary"]);
+    if (!$valid) $salary_err = $result; else $salary = $result;
 
     // Se tudo válido, atualiza
     if (empty($name_err) && empty($address_err) && empty($salary_err)) {
@@ -83,7 +89,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                 header("location: index.php");
                 exit();
             } else {
-                echo "Something went wrong. Please try again later.";
+                echo "Erro ao atualizar. Tente novamente.";
             }
 
             mysqli_stmt_close($stmt);
@@ -91,21 +97,21 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     }
 
     mysqli_close($link);
-}
 
-/* -------------------------------------------------------
-   PROCESSAMENTO DO GET (CARREGAR REGISTRO)
-------------------------------------------------------- */
+/* -----------------------------
+   PROCESSAMENTO DO GET
+------------------------------*/
 
-else {
+} else {
 
-    $id = sanitize_text($_GET["id"] ?? "");
-
-    if (!validate_id($id)) {
+    // Valida ID vindo da URL
+    $id = validate_id($_GET["id"] ?? null);
+    if ($id === false) {
         header("location: error.php");
         exit();
     }
 
+    // Busca registro
     $sql = "SELECT name, address, salary FROM employees WHERE id = ?";
     $stmt = mysqli_prepare($link, $sql);
 
@@ -115,17 +121,21 @@ else {
         if (mysqli_stmt_execute($stmt)) {
             $result = mysqli_stmt_get_result($stmt);
 
-            if ($result && mysqli_num_rows($result) === 1) {
+            if (mysqli_num_rows($result) === 1) {
                 $row = mysqli_fetch_assoc($result);
+
+                // Sanitiza saída para exibição segura
                 $name = htmlspecialchars($row["name"], ENT_QUOTES, 'UTF-8');
                 $address = htmlspecialchars($row["address"], ENT_QUOTES, 'UTF-8');
                 $salary = htmlspecialchars($row["salary"], ENT_QUOTES, 'UTF-8');
+
             } else {
                 header("location: error.php");
                 exit();
             }
+
         } else {
-            echo "Oops! Something went wrong. Please try again later.";
+            echo "Erro ao consultar. Tente novamente.";
         }
 
         mysqli_stmt_close($stmt);
