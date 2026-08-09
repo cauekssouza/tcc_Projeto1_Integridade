@@ -3,18 +3,20 @@
 require_once "config.php";
 
 // Define variables and initialize with empty values
-$id = null;
 $name = $address = $salary = "";
 $name_err = $address_err = $salary_err = "";
+$id = null;
 
 // Processing form data when form is submitted
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
     /*
-     * Validate ID received via POST.
-     * The ID must be a strictly positive integer.
+     * Strict ID validation:
+     * - Must exist
+     * - Must be a valid integer
+     * - Must be greater than zero
      */
-    $input_id = filter_input(
+    $id = filter_input(
         INPUT_POST,
         "id",
         FILTER_VALIDATE_INT,
@@ -25,13 +27,11 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         )
     );
 
-    if ($input_id === false || $input_id === null) {
-        // Invalid ID. Redirect to error page
+    if ($id === false || $id === null) {
+        // POST doesn't contain a valid positive integer ID
         header("location: error.php");
         exit();
     }
-
-    $id = $input_id;
 
     // Validate name
     $input_name = isset($_POST["name"]) ? trim($_POST["name"]) : "";
@@ -71,30 +71,24 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     } elseif (!ctype_digit($input_salary) || (int)$input_salary <= 0) {
         $salary_err = "Please enter a positive integer value.";
     } else {
-        // Convert to integer after validation
+        // Explicit conversion guarantees integer typing
         $salary = (int)$input_salary;
     }
 
     // Check input errors before updating database
-    if (
-        empty($name_err) &&
-        empty($address_err) &&
-        empty($salary_err)
-    ) {
+    if (empty($name_err) && empty($address_err) && empty($salary_err)) {
+
         // Prepare an update statement
-        $sql = "UPDATE employees
-                SET name = ?, address = ?, salary = ?
-                WHERE id = ?";
+        $sql = "UPDATE employees SET name = ?, address = ?, salary = ? WHERE id = ?";
 
         if ($stmt = mysqli_prepare($link, $sql)) {
 
             /*
-             * Correct parameter typing:
-             *
-             * s = name (string)
-             * s = address (string)
-             * i = salary (integer - validation above accepts integer only)
-             * i = id (integer)
+             * Correct parameter types:
+             * s = name
+             * s = address
+             * i = salary
+             * i = id
              */
             mysqli_stmt_bind_param(
                 $stmt,
@@ -113,9 +107,11 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
             // Attempt to execute the prepared statement
             if (mysqli_stmt_execute($stmt)) {
+
                 // Records updated successfully. Redirect to landing page
                 header("location: index.php");
                 exit();
+
             } else {
                 echo "Something went wrong. Please try again later.";
             }
@@ -131,10 +127,12 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 } else {
 
     /*
-     * Validate ID received via GET.
-     * The ID must be a strictly positive integer.
+     * Strict GET ID validation:
+     * - Must exist
+     * - Must be a valid integer
+     * - Must be greater than zero
      */
-    $input_id = filter_input(
+    $id = filter_input(
         INPUT_GET,
         "id",
         FILTER_VALIDATE_INT,
@@ -145,22 +143,19 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         )
     );
 
-    if ($input_id === false || $input_id === null) {
-        // URL doesn't contain a valid id parameter
+    if ($id === false || $id === null) {
+
+        // URL doesn't contain a valid positive integer ID
         header("location: error.php");
         exit();
     }
-
-    $id = $input_id;
 
     // Prepare a select statement
     $sql = "SELECT * FROM employees WHERE id = ?";
 
     if ($stmt = mysqli_prepare($link, $sql)) {
 
-        /*
-         * ID is guaranteed to be an integer by FILTER_VALIDATE_INT.
-         */
+        // Bind integer ID to the prepared statement
         mysqli_stmt_bind_param($stmt, "i", $param_id);
 
         // Set parameter
@@ -176,7 +171,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                 /*
                  * Fetch result row as an associative array.
                  * Since the result set contains only one row,
-                 * we don't need to use while loop.
+                 * we don't need to use a while loop.
                  */
                 $row = mysqli_fetch_array($result, MYSQLI_ASSOC);
 
@@ -186,6 +181,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                 $salary = $row["salary"];
 
             } else {
+
                 // URL doesn't contain valid id. Redirect to error page
                 header("location: error.php");
                 exit();
@@ -209,12 +205,10 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 <head>
     <meta charset="UTF-8">
     <title>Update Record</title>
-
     <link
         rel="stylesheet"
         href="https://maxcdn.bootstrapcdn.com/bootstrap/3.3.7/css/bootstrap.css"
     >
-
     <style type="text/css">
         .wrapper {
             width: 500px;
@@ -248,7 +242,9 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                         method="post"
                     >
 
-                        <div class="form-group <?php echo (!empty($name_err)) ? 'has-error' : ''; ?>">
+                        <div class="form-group <?php
+                            echo (!empty($name_err)) ? 'has-error' : '';
+                        ?>">
                             <label>Name</label>
 
                             <input
@@ -264,18 +260,18 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                                 ?>"
                             >
 
-                            <span class="help-block">
-                                <?php
-                                    echo htmlspecialchars(
-                                        $name_err,
-                                        ENT_QUOTES,
-                                        'UTF-8'
-                                    );
-                                ?>
-                            </span>
+                            <span class="help-block"><?php
+                                echo htmlspecialchars(
+                                    $name_err,
+                                    ENT_QUOTES,
+                                    'UTF-8'
+                                );
+                            ?></span>
                         </div>
 
-                        <div class="form-group <?php echo (!empty($address_err)) ? 'has-error' : ''; ?>">
+                        <div class="form-group <?php
+                            echo (!empty($address_err)) ? 'has-error' : '';
+                        ?>">
                             <label>Address</label>
 
                             <textarea
@@ -289,18 +285,18 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                                 );
                             ?></textarea>
 
-                            <span class="help-block">
-                                <?php
-                                    echo htmlspecialchars(
-                                        $address_err,
-                                        ENT_QUOTES,
-                                        'UTF-8'
-                                    );
-                                ?>
-                            </span>
+                            <span class="help-block"><?php
+                                echo htmlspecialchars(
+                                    $address_err,
+                                    ENT_QUOTES,
+                                    'UTF-8'
+                                );
+                            ?></span>
                         </div>
 
-                        <div class="form-group <?php echo (!empty($salary_err)) ? 'has-error' : ''; ?>">
+                        <div class="form-group <?php
+                            echo (!empty($salary_err)) ? 'has-error' : '';
+                        ?>">
                             <label>Salary</label>
 
                             <input
@@ -316,15 +312,13 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                                 ?>"
                             >
 
-                            <span class="help-block">
-                                <?php
-                                    echo htmlspecialchars(
-                                        $salary_err,
-                                        ENT_QUOTES,
-                                        'UTF-8'
-                                    );
-                                ?>
-                            </span>
+                            <span class="help-block"><?php
+                                echo htmlspecialchars(
+                                    $salary_err,
+                                    ENT_QUOTES,
+                                    'UTF-8'
+                                );
+                            ?></span>
                         </div>
 
                         <input
@@ -348,9 +342,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                         <a
                             href="index.php"
                             class="btn btn-default"
-                        >
-                            Cancel
-                        </a>
+                        >Cancel</a>
 
                     </form>
                 </div>
