@@ -1,154 +1,106 @@
 <?php
 require_once "config.php";
 
-/* -----------------------------
-   Funções auxiliares
-------------------------------*/
+// Inicialização
+$name = $address = $salary = "";
+$name_err = $address_err = $salary_err = "";
 
-function abort($msg = "Erro inesperado.", $redirect = "error.php") {
-    if ($redirect) {
-        header("Location: {$redirect}");
+// Função auxiliar para validar entrada
+function sanitize($value) {
+    return htmlspecialchars(trim($value), ENT_QUOTES, 'UTF-8');
+}
+
+// PROCESSAMENTO DO POST (atualização)
+if ($_SERVER["REQUEST_METHOD"] === "POST") {
+
+    $id = filter_input(INPUT_POST, "id", FILTER_VALIDATE_INT);
+
+    if (!$id) {
+        header("location: error.php");
         exit();
     }
-    exit($msg);
-}
 
-function getEmployee(mysqli $db, int $id) {
-    $sql = "SELECT name, address, salary FROM employees WHERE id = ?";
-    $stmt = $db->prepare($sql);
-
-    if (!$stmt) abort("Falha ao preparar consulta.");
-
-    $stmt->bind_param("i", $id);
-    $stmt->execute();
-
-    $result = $stmt->get_result();
-    $row = $result->fetch_assoc();
-
-    $stmt->close();
-
-    return $row ?: null;
-}
-
-function validateInput() {
-    $errors = [];
-    $data = [];
-
-    // Nome
-    $name = trim(filter_input(INPUT_POST, "name", FILTER_SANITIZE_STRING));
-    if (!$name) {
-        $errors["name"] = "Informe um nome.";
-    } elseif (!preg_match("/^[a-zA-ZÀ-ÿ\s]+$/u", $name)) {
-        $errors["name"] = "O nome contém caracteres inválidos.";
+    // Validação do nome
+    $input_name = sanitize($_POST["name"]);
+    if (empty($input_name)) {
+        $name_err = "Please enter a name.";
+    } elseif (!preg_match("/^[a-zA-Z\s]+$/", $input_name)) {
+        $name_err = "Please enter a valid name.";
     } else {
-        $data["name"] = $name;
+        $name = $input_name;
     }
 
-    // Endereço
-    $address = trim(filter_input(INPUT_POST, "address", FILTER_SANITIZE_STRING));
-    if (!$address) {
-        $errors["address"] = "Informe um endereço.";
+    // Validação do endereço
+    $input_address = sanitize($_POST["address"]);
+    if (empty($input_address)) {
+        $address_err = "Please enter an address.";
     } else {
-        $data["address"] = $address;
+        $address = $input_address;
     }
 
-    // Salário
-    $salary = filter_input(INPUT_POST, "salary", FILTER_VALIDATE_INT);
-    if ($salary === false || $salary < 0) {
-        $errors["salary"] = "Informe um valor inteiro positivo.";
+    // Validação do salário
+    $input_salary = sanitize($_POST["salary"]);
+    if (!ctype_digit($input_salary)) {
+        $salary_err = "Please enter a positive integer value.";
     } else {
-        $data["salary"] = $salary;
+        $salary = $input_salary;
     }
 
-    return [$data, $errors];
+    // Se não houver erros, atualizar
+    if (!$name_err && !$address_err && !$salary_err) {
+
+        $sql = "UPDATE employees SET name = ?, address = ?, salary = ? WHERE id = ?";
+        $stmt = mysqli_prepare($link, $sql);
+
+        if ($stmt) {
+            mysqli_stmt_bind_param($stmt, "ssii", $name, $address, $salary, $id);
+
+            if (mysqli_stmt_execute($stmt)) {
+                header("location: index.php");
+                exit();
+            } else {
+                echo "Error updating record.";
+            }
+
+            mysqli_stmt_close($stmt);
+        }
+    }
+
+    mysqli_close($link);
+    exit();
 }
 
-function updateEmployee(mysqli $db, int $id, array $data) {
-    $sql = "UPDATE employees SET name = ?, address = ?, salary = ? WHERE id = ?";
-    $stmt = $db->prepare($sql);
+// PROCESSAMENTO DO GET (carregar dados)
+$id = filter_input(INPUT_GET, "id", FILTER_VALIDATE_INT);
 
-    if (!$stmt) abort("Falha ao preparar atualização.");
-
-    $stmt->bind_param("ssii", $data["name"], $data["address"], $data["salary"], $id);
-
-    $ok = $stmt->execute();
-    $stmt->close();
-
-    return $ok;
+if (!$id) {
+    header("location: error.php");
+    exit();
 }
 
-/* -----------------------------
-   Fluxo principal
-------------------------------*/
+$sql = "SELECT name, address, salary FROM employees WHERE id = ?";
+$stmt = mysqli_prepare($link, $sql);
 
-$id = filter_input(INPUT_POST, "id", FILTER_VALIDATE_INT);
+if ($stmt) {
+    mysqli_stmt_bind_param($stmt, "i", $id);
 
-if ($id) {
-    // Atualização
-    list($data, $errors) = validateInput();
+    if (mysqli_stmt_execute($stmt)) {
+        $result = mysqli_stmt_get_result($stmt);
 
-    if (empty($errors)) {
-        if (updateEmployee($link, $id, $data)) {
-            header("Location: index.php");
+        if ($row = mysqli_fetch_assoc($result)) {
+            $name = $row["name"];
+            $address = $row["address"];
+            $salary = $row["salary"];
+        } else {
+            header("location: error.php");
             exit();
         }
-        abort("Falha ao atualizar registro.");
+    } else {
+        echo "Error loading record.";
     }
 
-} else {
-    // Carregar dados para edição
-    $id = filter_input(INPUT_GET, "id", FILTER_VALIDATE_INT);
-    if (!$id) abort("ID inválido.");
-
-    $row = getEmployee($link, $id);
-    if (!$row) abort("Registro não encontrado.");
-    
-    $data = $row;
-    $errors = [];
+    mysqli_stmt_close($stmt);
 }
 
 mysqli_close($link);
 ?>
-
-<!DOCTYPE html>
-<html lang="pt-br">
-<head>
-    <meta charset="UTF-8">
-    <title>Atualizar Registro</title>
-    <link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/bootstrap/3.3.7/css/bootstrap.css">
-    <style>.wrapper{ width:500px; margin:0 auto; }</style>
-</head>
-<body>
-<div class="wrapper">
-    <h2>Atualizar Registro</h2>
-    <p>Edite os valores e envie para atualizar o registro.</p>
-
-    <form action="<?= htmlspecialchars($_SERVER['REQUEST_URI']); ?>" method="post">
-
-        <div class="form-group <?= !empty($errors["name"]) ? 'has-error' : ''; ?>">
-            <label>Nome</label>
-            <input type="text" name="name" class="form-control"
-                   value="<?= htmlspecialchars($data["name"] ?? ""); ?>">
-            <span class="help-block"><?= $errors["name"] ?? ""; ?></span>
-        </div>
-
-        <div class="form-group <?= !empty($errors["address"]) ? 'has-error' : ''; ?>">
-            <label>Endereço</label>
-            <textarea name="address" class="form-control"><?= htmlspecialchars($data["address"] ?? ""); ?></textarea>
-            <span class="help-block"><?= $errors["address"] ?? ""; ?></span>
-        </div>
-
-        <div class="form-group <?= !empty($errors["salary"]) ? 'has-error' : ''; ?>">
-            <label>Salário</label>
-            <input type="text" name="salary" class="form-control"
-                   value="<?= htmlspecialchars($data["salary"] ?? ""); ?>">
-            <span class="help-block"><?= $errors["salary"] ?? ""; ?></span>
-        </div>
-
-        <input type="hidden" name="id" value="<?= htmlspecialchars($id); ?>"/>
-        <input type="submit" class="btn btn-primary" value="Salvar">
-        <a href="index.php" class="btn btn-default">Cancelar</a>
-    </form>
-</div>
-</body>
-</html>
