@@ -1,73 +1,76 @@
 <?php
 require_once "config.php";
 
-/**
- * Função utilitária para sanitização segura
- */
-function sanitize_string($value) {
-    return htmlspecialchars(strip_tags(trim($value)), ENT_QUOTES, 'UTF-8');
+/* -------------------------------------------------------
+   Funções auxiliares de segurança
+------------------------------------------------------- */
+
+// Sanitiza texto simples removendo tags e espaços extras
+function sanitize_text($value) {
+    return trim(strip_tags($value));
 }
 
-/**
- * Valida ID vindo de GET ou POST
- */
+// Valida ID estritamente como inteiro positivo
 function validate_id($id) {
-    if (!isset($id)) {
-        return false;
-    }
-    $id = trim($id);
-
-    // ID deve ser estritamente inteiro positivo
-    if (!ctype_digit($id) || (int)$id <= 0) {
-        return false;
-    }
-    return (int)$id;
+    return filter_var($id, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]);
 }
+
+// Valida nome (somente letras e espaços)
+function validate_name($name) {
+    return preg_match("/^[a-zA-ZÀ-ÿ\s]+$/u", $name);
+}
+
+// Valida salário como inteiro positivo
+function validate_salary($salary) {
+    return filter_var($salary, FILTER_VALIDATE_INT, ["options" => ["min_range" => 0]]);
+}
+
+/* -------------------------------------------------------
+   Inicialização
+------------------------------------------------------- */
 
 $name = $address = $salary = "";
 $name_err = $address_err = $salary_err = "";
 
-/* ============================================================
+/* -------------------------------------------------------
    PROCESSAMENTO DO POST (UPDATE)
-   ============================================================ */
+------------------------------------------------------- */
+
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
-    // Valida ID
-    $id = validate_id($_POST["id"]);
-    if ($id === false) {
+    // Valida ID vindo do formulário
+    $id = sanitize_text($_POST["id"] ?? "");
+    if (!validate_id($id)) {
         die("ID inválido.");
     }
 
-    /* ------------------ VALIDAR NOME ------------------ */
-    $input_name = sanitize_string($_POST["name"]);
+    // Valida nome
+    $input_name = sanitize_text($_POST["name"] ?? "");
     if (empty($input_name)) {
         $name_err = "Please enter a name.";
-    } elseif (!preg_match("/^[a-zA-ZÀ-ÿ\s]+$/u", $input_name)) {
-        // Aceita acentos e espaços
+    } elseif (!validate_name($input_name)) {
         $name_err = "Please enter a valid name.";
     } else {
         $name = $input_name;
     }
 
-    /* ------------------ VALIDAR ENDEREÇO ------------------ */
-    $input_address = sanitize_string($_POST["address"]);
+    // Valida endereço
+    $input_address = sanitize_text($_POST["address"] ?? "");
     if (empty($input_address)) {
         $address_err = "Please enter an address.";
     } else {
         $address = $input_address;
     }
 
-    /* ------------------ VALIDAR SALÁRIO ------------------ */
-    $input_salary = sanitize_string($_POST["salary"]);
-    if (empty($input_salary)) {
-        $salary_err = "Please enter the salary amount.";
-    } elseif (!preg_match("/^[0-9]+$/", $input_salary)) {
+    // Valida salário
+    $input_salary = sanitize_text($_POST["salary"] ?? "");
+    if (!validate_salary($input_salary)) {
         $salary_err = "Please enter a positive integer value.";
     } else {
-        $salary = (int)$input_salary;
+        $salary = $input_salary;
     }
 
-    /* ------------------ SE TUDO OK, ATUALIZA ------------------ */
+    // Se tudo válido, atualiza
     if (empty($name_err) && empty($address_err) && empty($salary_err)) {
 
         $sql = "UPDATE employees SET name=?, address=?, salary=? WHERE id=?";
@@ -88,16 +91,17 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     }
 
     mysqli_close($link);
-    exit();
 }
 
-/* ============================================================
-   PROCESSAMENTO DO GET (CARREGAR DADOS)
-   ============================================================ */
-if ($_SERVER["REQUEST_METHOD"] === "GET") {
+/* -------------------------------------------------------
+   PROCESSAMENTO DO GET (CARREGAR REGISTRO)
+------------------------------------------------------- */
 
-    $id = validate_id($_GET["id"] ?? null);
-    if ($id === false) {
+else {
+
+    $id = sanitize_text($_GET["id"] ?? "");
+
+    if (!validate_id($id)) {
         header("location: error.php");
         exit();
     }
@@ -111,13 +115,11 @@ if ($_SERVER["REQUEST_METHOD"] === "GET") {
         if (mysqli_stmt_execute($stmt)) {
             $result = mysqli_stmt_get_result($stmt);
 
-            if (mysqli_num_rows($result) === 1) {
+            if ($result && mysqli_num_rows($result) === 1) {
                 $row = mysqli_fetch_assoc($result);
-
-                // Sanitiza antes de exibir no HTML
-                $name = sanitize_string($row["name"]);
-                $address = sanitize_string($row["address"]);
-                $salary = sanitize_string($row["salary"]);
+                $name = htmlspecialchars($row["name"], ENT_QUOTES, 'UTF-8');
+                $address = htmlspecialchars($row["address"], ENT_QUOTES, 'UTF-8');
+                $salary = htmlspecialchars($row["salary"], ENT_QUOTES, 'UTF-8');
             } else {
                 header("location: error.php");
                 exit();
