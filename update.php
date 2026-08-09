@@ -5,43 +5,56 @@ require_once "config.php";
 $name = $address = $salary = "";
 $name_err = $address_err = $salary_err = "";
 
-// Função de validação
+/**
+ * Função auxiliar para validar campos
+ */
 function validate_input($data) {
     return htmlspecialchars(trim($data));
 }
 
-// Verifica se o formulário foi enviado
+/**
+ * Se o formulário foi enviado (POST)
+ */
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
     // Valida ID
-    $id = filter_input(INPUT_POST, "id", FILTER_VALIDATE_INT);
-    if (!$id) {
+    if (!isset($_POST["id"]) || !filter_var($_POST["id"], FILTER_VALIDATE_INT)) {
         header("location: error.php");
         exit();
     }
 
+    $id = (int) $_POST["id"];
+
     // Valida nome
-    $name = validate_input($_POST["name"]);
-    if (empty($name)) {
+    $input_name = validate_input($_POST["name"]);
+    if (empty($input_name)) {
         $name_err = "Please enter a name.";
-    } elseif (!preg_match("/^[a-zA-Z\s]+$/", $name)) {
+    } elseif (!preg_match("/^[a-zA-Z\s]+$/", $input_name)) {
         $name_err = "Please enter a valid name.";
+    } else {
+        $name = $input_name;
     }
 
     // Valida endereço
-    $address = validate_input($_POST["address"]);
-    if (empty($address)) {
+    $input_address = validate_input($_POST["address"]);
+    if (empty($input_address)) {
         $address_err = "Please enter an address.";
+    } else {
+        $address = $input_address;
     }
 
     // Valida salário
-    $salary = validate_input($_POST["salary"]);
-    if (!ctype_digit($salary)) {
+    $input_salary = validate_input($_POST["salary"]);
+    if (empty($input_salary)) {
+        $salary_err = "Please enter the salary amount.";
+    } elseif (!ctype_digit($input_salary)) {
         $salary_err = "Please enter a positive integer value.";
+    } else {
+        $salary = $input_salary;
     }
 
     // Se não houver erros, atualiza
-    if (!$name_err && !$address_err && !$salary_err) {
+    if (empty($name_err) && empty($address_err) && empty($salary_err)) {
 
         $sql = "UPDATE employees SET name = ?, address = ?, salary = ? WHERE id = ?";
         $stmt = mysqli_prepare($link, $sql);
@@ -57,20 +70,22 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             }
 
             mysqli_stmt_close($stmt);
+        } else {
+            echo "Database error: could not prepare statement.";
         }
     }
 
-    mysqli_close($link);
-
 } else {
 
-    // Carrega dados para edição
-    $id = filter_input(INPUT_GET, "id", FILTER_VALIDATE_INT);
-
-    if (!$id) {
+    /**
+     * Carrega dados do registro (GET)
+     */
+    if (!isset($_GET["id"]) || !filter_var($_GET["id"], FILTER_VALIDATE_INT)) {
         header("location: error.php");
         exit();
     }
+
+    $id = (int) $_GET["id"];
 
     $sql = "SELECT name, address, salary FROM employees WHERE id = ?";
     $stmt = mysqli_prepare($link, $sql);
@@ -81,7 +96,8 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         if (mysqli_stmt_execute($stmt)) {
             $result = mysqli_stmt_get_result($stmt);
 
-            if ($row = mysqli_fetch_assoc($result)) {
+            if ($result && mysqli_num_rows($result) === 1) {
+                $row = mysqli_fetch_assoc($result);
                 $name = $row["name"];
                 $address = $row["address"];
                 $salary = $row["salary"];
@@ -89,13 +105,17 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                 header("location: error.php");
                 exit();
             }
+
         } else {
             echo "Oops! Something went wrong. Please try again later.";
         }
 
         mysqli_stmt_close($stmt);
-    }
 
-    mysqli_close($link);
+    } else {
+        echo "Database error: could not prepare statement.";
+    }
 }
+
+mysqli_close($link);
 ?>
